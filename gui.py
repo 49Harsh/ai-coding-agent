@@ -18,33 +18,39 @@ except ImportError:
     sys.exit(1)
 
 
-DEFAULT_REPO = str(Path(__file__).resolve().parent / "workspace" / "web-app")
+DEFAULT_REPO = str(Path(__file__).resolve().parent / "workspace" / "notes-app")
 
-# ── Provider presets ───────────────────────────────────────────────────────────
+# ── Provider presets (API keys loaded from .env / environment variables) ────────
 PROVIDERS = {
     "OpenRouter — Gemma 4 (Free  WORKING)": {
         "base_url": "https://openrouter.ai/api/v1",
         "model": "google/gemma-4-26b-a4b-it:free",
-        "api_key": "",
+        "api_key": os.getenv("OPENROUTER_API_KEY", ""),
         "note": "Google Gemma 4 via OpenRouter — FREE & WORKING",
     },
     "OpenRouter — GPT-OSS 20B (Free)": {
         "base_url": "https://openrouter.ai/api/v1",
         "model": "openai/gpt-oss-20b:free",
-        "api_key": "",
+        "api_key": os.getenv("OPENROUTER_API_KEY", ""),
         "note": "OpenAI OSS model via OpenRouter — FREE",
     },
     "OpenRouter — Nemotron Nano (Free)": {
         "base_url": "https://openrouter.ai/api/v1",
         "model": "nvidia/nemotron-nano-9b-v2:free",
-        "api_key": "",
+        "api_key": os.getenv("OPENROUTER_API_KEY", ""),
         "note": "NVIDIA Nemotron via OpenRouter — FREE",
     },
     "Gemini (Google)": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "model": "gemini-2.0-flash",
-        "api_key": "",
+        "api_key": os.getenv("GEMINI_API_KEY", ""),
         "note": "15 req/min — may hit 429 rate limits",
+    },
+    "Groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "model": "llama3-8b-8192",
+        "api_key": os.getenv("GROQ_API_KEY", ""),
+        "note": "30 req/min | 14,400 req/day — Groq Free Tier",
     },
 }
 

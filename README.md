@@ -1,70 +1,85 @@
 # AI Coding Agent
 
-A small, focused Python 3.11+ agent that takes a single high-level product
-request, explores an existing codebase, plans a change, edits the relevant
-files, and verifies the result.
-
-This repo contains the agent itself (`agent/` and `run.py`) plus a working
-copy of the [node-easy-notes-app](https://github.com/callicoder/node-easy-notes-app)
-under `workspace/target/` after the agent has modified it.
+A focused Python 3.11+ agent that takes a single high-level product request,
+explores an existing codebase, plans a change, edits the relevant files, and
+verifies the result — with **zero third-party dependencies** (stdlib only).
 
 ---
 
-## Quick start
+## Quick Start
+
+### Option 1 — GUI (Recommended)
 
 ```bash
-# 1. With an OpenAI-compatible LLM (OpenAI, OpenRouter, Together, Ollama, vLLM, etc.)
-export OPENAI_API_KEY=sk-...
-export OPENAI_BASE_URL=https://api.openai.com/v1   # default; override for other providers
-export OPENAI_MODEL=gpt-4o-mini                     # default; pick any model you have access to
-python run.py --repo-path ./workspace/target \
+python gui.py
+```
+
+A dark-themed desktop UI opens. Select your AI provider, enter a project path
+and your prompt, then click **Run Agent**.
+
+### Option 2 — CLI
+
+```bash
+# With Google Gemini (or any OpenAI-compatible provider)
+set GEMINI_API_KEY=your_key_here
+set GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+set GEMINI_MODEL=gemini-2.0-flash
+
+python run.py --repo-path ./workspace/notes-app ^
               --request "Improve the application so users can better organise and search their notes."
 
-# 2. Without an API key — uses the built-in deterministic planner (still explores, plans, edits, verifies)
-python run.py --repo-path ./workspace/target \
-              --request "Improve the application so users can better organise and search their notes." \
+# Without an API key — uses the built-in deterministic planner
+python run.py --repo-path ./workspace/notes-app ^
+              --request "Improve the application so users can better organise and search their notes." ^
               --deterministic
 ```
 
-The agent by default edits a **working copy** of the repo at
-`./workspace/target/` so the original is untouched. Pass `--in-place` to
-edit the original directly.
+### Supported LLM Providers
 
-After the run finishes you'll find:
-- `output/summary.md` — human-readable summary
-- `output/report.json` — machine-readable run report
-- `output/transcript.md` — full thought / tool-call / tool-result transcript
-- `output/changed_files.txt` — list of files the agent modified or created
-- `logs/run-YYYY-MM-DD.jsonl` — one JSON event per line, suitable for replay/audit
+| Provider | Base URL | Notes |
+|----------|----------|-------|
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | Free tier available |
+| OpenRouter | `https://openrouter.ai/api/v1` | Free models: `google/gemma-4-26b-a4b-it:free` |
+| Groq | `https://api.groq.com/openai/v1` | Fast inference, free tier |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` recommended |
+| Ollama | `http://localhost:11434/v1` | Fully local |
+
+After a run you will find:
+
+| File | Contents |
+|------|----------|
+| `output/summary.md` | Human-readable summary of changes |
+| `output/report.json` | Machine-readable run report |
+| `output/transcript.md` | Full thought / tool-call / result log |
+| `output/changed_files.txt` | List of files the agent modified |
+| `logs/run-YYYY-MM-DD.jsonl` | JSON event log for replay / audit |
 
 ---
 
-## What the agent does to the target repo
+## What the Agent Does on the Target Repo
 
 For the request *"Improve the application so users can better organise and
-search their notes"*, the agent decided on the following plan (full transcript
-in `output/transcript.md`):
+search their notes"*, the agent explores `node-easy-notes-app` and implements:
 
 | File | Change |
 |------|--------|
-| `app/models/note.model.js` | Add `category` (single string, indexed) and `tags` (deduped / lowercased array) to the Note schema, plus a MongoDB text index across `title`, `content`, and `tags`. |
-| `app/controllers/note.controller.js` | Accept `category` and `tags` in create/update; add `q`, `tag`, `category`, `page`, `limit` query params to `GET /notes`; add a new `findFacets` controller that returns tag/category usage counts. |
-| `app/routes/note.routes.js` | Wire up the new `GET /notes/facets` endpoint. |
+| `app/models/note.model.js` | Add `category` (indexed string) and `tags` (deduped, lowercased array) + MongoDB full-text index across `title`, `content`, `tags` |
+| `app/controllers/note.controller.js` | Accept `category` + `tags` in create/update; add `q`, `tag`, `category`, `page`, `limit` query params to `GET /notes`; add `findFacets` controller |
+| `app/routes/note.routes.js` | Wire up new `GET /notes/facets` endpoint |
 
-Existing endpoints keep the same signatures; new fields are optional so old
-clients continue to work unchanged. `node --check` passes on every changed
-file.
+Existing endpoints keep the same signatures; new fields are **optional** so
+old clients continue to work unchanged.
 
-### New endpoints
+### New API Endpoints
 
 ```http
 GET /notes?q=mongodb&tag=tutorial&category=database&page=1&limit=20
 GET /notes/facets
 ```
 
-`q` runs a `$text` search and ranks results by `textScore`. `tag` accepts a
-comma-separated list and matches notes that contain **all** of those tags.
-`category` is an exact (case-insensitive) match.
+`q` runs a MongoDB `$text` search ranked by score. `tag` accepts
+comma-separated values (all must match). `category` is case-insensitive exact
+match. `page`/`limit` add pagination.
 
 ---
 
@@ -74,178 +89,132 @@ comma-separated list and matches notes that contain **all** of those tags.
 ai-coding-agent/
 ├── agent/
 │   ├── __init__.py        # public exports
-│   ├── agent.py           # ReAct-style loop, transcript rendering, file-diffing
-│   ├── config.py          # dataclass config; reads env vars
-│   ├── deterministic.py   # rule-based planner used when no LLM is available
-│   ├── llm.py             # OpenAI-compatible chat client (stdlib only)
-│   ├── prompts.py         # system prompt + first user message
-│   └── tools.py           # 7 tools the agent can call + OpenAI tools-schema
+│   ├── agent.py           # ReAct loop + fake-summary detection + transcript
+│   ├── config.py          # dataclass config; reads env vars (GEMINI_*)
+│   ├── deterministic.py   # rule-based fallback planner (Express + Mongoose)
+│   ├── llm.py             # OpenAI-compatible HTTP client (stdlib urllib only)
+│   ├── prompts.py         # system prompt — Windows-aware, tool-use enforced
+│   └── tools.py           # 7 sandboxed tools + OpenAI function schemas
+├── gui.py                 # Tkinter GUI launcher (python gui.py)
 ├── run.py                 # CLI entry point
-├── test_agent.py          # smoke + end-to-end tests
-├── README.md              # this file
-├── workspace/target/      # working copy of the modified target repo
+├── test_agent.py          # 10 smoke + end-to-end tests
+├── workspace/
+│   └── notes-app/         # clone of node-easy-notes-app (target)
 ├── output/                # reports from the most recent run
-└── logs/                  # JSONL event log per run
+└── logs/                  # JSONL event log per run-date
 ```
 
-### Component responsibilities
+### Component Responsibilities
 
-- **`llm.py`** — A minimal OpenAI-compatible chat client. Uses `urllib` only
-  (no SDK), so the agent has zero install cost beyond the Python standard
-  library. Talks to OpenAI, OpenRouter, Together, Ollama (`/v1`), vLLM, Azure
-  (with a custom base URL), etc.
+**`llm.py`** — Minimal OpenAI-compatible HTTP client using `urllib` only.
+Supports automatic exponential-backoff retry on 429 rate-limit errors (up to
+60 s wait), and a 2-second inter-request delay to respect free-tier RPM limits.
+Works with Gemini, OpenRouter, Groq, OpenAI, Ollama, vLLM, Together, Azure.
 
-- **`tools.py`** — The agent's hands. Seven tools covering exploration
-  (`list_files`, `read_file`, `grep`, `get_repo_summary`) and modification
-  (`write_file`, `edit_file`, `run_command`). Each tool returns a string
-  result that becomes part of the LLM's context window. Tools are sandboxed:
-  paths are resolved against the configured repo root and an exception is
-  raised if a path tries to escape.
+**`tools.py`** — Seven sandboxed tools:
 
-- **`agent.py`** — The ReAct loop. Sends the conversation to the LLM,
-  executes any returned tool call, appends the result, and loops. Hard-caps
-  the number of steps to prevent runaway loops. Falls back to the
-  deterministic planner if the LLM errors out or no API key is configured.
+| Tool | Purpose |
+|------|---------|
+| `get_repo_summary` | File tree + manifest + README — cheap first look |
+| `list_files` | Directory listing |
+| `read_file` | File contents (truncated to max_lines) |
+| `grep` | Regex search across files |
+| `write_file` | Create / overwrite a file |
+| `edit_file` | Targeted old→new string replacement |
+| `run_command` | Shell command (Windows CMD, repo root as cwd) |
 
-- **`prompts.py`** — A single system prompt that instructs the model to
-  explore before editing, plan before executing, make minimal focused
-  changes, verify when possible, and be honest about trade-offs.
+All path operations are sandboxed: any path that resolves outside the repo
+root raises an error before touching the filesystem.
 
-- **`deterministic.py`** — A rule-based planner that recognises a small
-  number of common framework / request combinations and produces a working
-  implementation without an LLM. Used when no API key is available, and as a
-  safety net when the LLM path errors out. Currently ships presets for
-  Express + Mongoose CRUD apps; can be extended with more presets.
+**`agent.py`** — ReAct loop with two safety features:
+1. **Step cap** (default 25) prevents runaway loops.
+2. **Fake-summary detection** — if the LLM writes a `## Summary` claiming
+   files were changed but never called `write_file` / `edit_file`, the agent
+   pushes back with a reminder and forces a real tool call. This fixes a
+   common failure mode of smaller models.
 
-- **`config.py`** — A simple dataclass that reads `OPENAI_API_KEY`,
-  `OPENAI_BASE_URL`, `OPENAI_MODEL` from the environment and supports
-  per-run overrides from the CLI.
+**`prompts.py`** — System prompt that instructs the model to:
+- Use Windows-compatible commands (`dir` not `ls`)
+- Call `write_file`/`edit_file` before writing any Summary
+- Act directly on simple tasks (≤ 3 steps); explore first for complex ones
 
-### Why ReAct?
+**`deterministic.py`** — Rule-based fallback for CI and offline demos.
+Detects Express + Mongoose apps and applies a hard-coded preset that adds
+tags, categories, full-text search, and pagination — identical to what a
+well-prompted LLM would produce. Falls back automatically when the LLM errors
+or no API key is configured.
 
-ReAct (Reason + Act) is the simplest agent loop that lets the model decide
-which tool to call based on what it has learned so far. The trade-off vs.
-hard-coded workflows is that ReAct can spend more tokens — but for
-single-product-request tasks like this assignment, that overhead is paid
-once and the agent ends up much more general than a workflow engine.
+**`config.py`** — Reads `GEMINI_API_KEY`, `GEMINI_BASE_URL`, `GEMINI_MODEL`
+from the environment; all fields are overridable per-run via CLI flags or by
+passing an `AgentConfig` object directly (used by `gui.py`).
+
+**`gui.py`** — Tkinter GUI. Provider dropdown (OpenRouter/Gemini/Groq),
+editable API key and model fields, folder browser, multi-line prompt box,
+real-time colour-coded log output. Runs the agent in a background thread so
+the UI never freezes. Copies changed files back to the original repo folder
+after each run.
 
 ---
 
-## Agent workflow
+## Agent Workflow
 
 ```
-        ┌─────────────────────────────────────────────┐
-        │              user request                   │
-        │ "improve organisation and search for notes" │
-        └─────────────────┬───────────────────────────┘
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │   get_repo_summary    │  (auto, before first LLM call)
-              └───────────┬───────────┘
-                          │
-                          ▼
-        ┌──────────────────────────────────────────┐
-        │             ReAct loop                   │
-        │  ┌────────────┐   ┌────────────────────┐ │
-        │  │   LLM call │ → │ tool call returned?│ │
-        │  └────────────┘   └─────────┬──────────┘ │
-        │              ▲             │ yes        │
-        │              │ append tool │            │
-        │              │ result &    │            │
-        │              │ loop        ▼            │
-        │              │      ┌───────────────┐    │
-        │              │      │ invoke tool   │    │
-        │              │      └───────┬───────┘    │
-        │              │              │            │
-        │              └──────────────┘            │
-        │                                          │
-        │  stop when LLM emits "## Summary"        │
-        │  or when step cap (default 25) is hit    │
-        └─────────────────┬────────────────────────┘
-                          │
-                          ▼
-                ┌───────────────────────┐
-                │ diff files vs snapshot│  → changed_files.txt
-                │ write summary.md      │  → output/summary.md
-                │ write report.json     │  → output/report.json
-                │ write transcript.md   │  → output/transcript.md
-                └───────────────────────┘
+User request
+    │
+    ▼
+get_repo_summary()          ← auto, before first LLM call
+    │
+    ▼
+┌─────────────────────────────────────┐
+│           ReAct Loop                │
+│                                     │
+│  LLM call ──► tool call returned?  │
+│     ▲              │ yes            │
+│     │         invoke tool           │
+│     │         append result         │
+│     └─────────────┘                 │
+│                                     │
+│  stop when LLM emits "## Summary"   │
+│  or step cap (25) is hit            │
+│                                     │
+│  [safety] fake-summary detected?    │
+│     → push reminder → continue loop │
+└─────────────────┬───────────────────┘
+                  │
+                  ▼
+         diff files vs snapshot
+         write output/summary.md
+         write output/report.json
+         write output/transcript.md
 ```
 
 ---
 
-## Repository exploration
+## Repository Exploration
 
-The agent explores a target repository in three layers, cheapest first:
+The agent explores in three layers (cheapest first):
 
-1. **`get_repo_summary`** — file tree (depth-limited, skipping `.git`,
-   `node_modules`, `dist`, `build`), plus the contents of any manifest
-   (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`,
-   `go.mod`, `pom.xml`, `build.gradle`, `Gemfile`) and the README. This
-   single call gives the LLM 90% of what it needs to identify the
-   framework and the file layout.
+1. **`get_repo_summary`** — file tree (depth 4, skips `.git` / `node_modules`
+   / `dist` / `build`) + manifest contents + README excerpt. One call gives
+   the LLM ~90% of what it needs.
 
-2. **Targeted tools** — `list_files`, `read_file`, and `grep` for anything
-   the summary didn't cover. The agent is told in the system prompt to
-   explore *before* editing, so it usually reads the entrypoint file, the
-   data model, and the controller/handler layer first.
+2. **Targeted tools** — `list_files`, `read_file`, `grep` for anything the
+   summary missed (e.g. reading the model file, the controller, the routes).
 
-3. **Framework detection (deterministic path only)** — inspects the
-   manifest to pick a preset plan. Used by the fallback planner and for
-   smoke-testing the workflow without an LLM.
+3. **Framework detection (deterministic path)** — reads `package.json` deps
+   to pick a preset plan (`express-mongoose` → notes-app preset).
 
-The agent never runs `cat`, `find`, or `grep` via the shell — those
-operations are exposed as first-class tools so the agent sees structured
-results and can stay within the path sandbox.
+The agent never shells out for exploration — `ls`, `cat`, `find` are
+intentionally unavailable so the agent uses structured tools and stays inside
+the path sandbox.
 
 ---
 
-## How a real LLM call looks
-
-The agent speaks the standard OpenAI Chat Completions protocol:
-
-```json
-POST /chat/completions
-{
-  "model": "gpt-4o-mini",
-  "messages": [
-    {"role": "system", "content": "..."},
-    {"role": "user", "content": "Improve the application ..."}
-  ],
-  "tools": [
-    {"type": "function", "function": {"name": "list_files", ...}},
-    {"type": "function", "function": {"name": "read_file", ...}},
-    ...
-  ],
-  "tool_choice": "auto"
-}
-```
-
-The model returns either a free-form text answer (the final summary) or a
-single `tool_calls` entry, which the agent invokes, appends the result as a
-`tool` message, and loops. This is the same protocol used by the OpenAI
-Python SDK, OpenRouter, vLLM, Ollama's `/v1` shim, and most hosted
-providers.
-
----
-
-## Tests
+## Running the Tests
 
 ```bash
 python test_agent.py
 ```
-
-10 tests, covering:
-
-- Path sandbox (escapes are refused)
-- `list_files`, `read_file` (with truncation), `grep`
-- `write_file` + `edit_file` round-trip
-- Framework detection
-- Plan building
-- Plan application
-- Plan verification (`node --check` on every modified file)
-- End-to-end run against the real target repo in deterministic mode
 
 ```
 PASS  test_resolve_sandbox_blocks_path_escape
@@ -263,70 +232,37 @@ PASS  test_end_to_end_deterministic_run
 
 ---
 
-## Assumptions and trade-offs
+## Assumptions and Trade-offs
 
 **Assumptions**
 
-- The target repo's manifest describes a real framework (package.json,
-  pyproject.toml, etc.). If the repo has none, the deterministic planner
-  has nothing to anchor on — the LLM path still works, but won't get a
-  preset hint.
-- The user request is open-ended by design. The agent picks a reasonable
-  interpretation and documents the choice in its summary, rather than
-  asking clarifying questions.
-- A working copy of the repo lives at `./workspace/target/`. The agent
-  edits the copy, never the original, unless `--in-place` is passed.
+- The target repo has a manifest (`package.json` / `pyproject.toml` / etc.).
+  Without one the deterministic planner has no anchor; the LLM path still works.
+- The user request is intentionally open-ended. The agent picks a reasonable
+  interpretation (tags + categories + full-text search + pagination) and
+  documents it in the summary.
+- The agent edits a working copy at `workspace/target/` and copies changes
+  back to the original. Pass `--in-place` to skip the copy.
 
 **Trade-offs**
 
-- **ReAct loop vs. hard-coded workflow.** ReAct spends more tokens but
-  generalises to new task types. A workflow engine is cheaper per task but
-  must be re-authored for each new pattern. For this assignment (and the
-  follow-up requests during the interview) ReAct is the better fit.
-- **Stdlib-only LLM client.** No `openai` / `anthropic` SDK dependency,
-  which keeps the install cost to zero and makes the agent portable.
-  Trade-off: streaming is not used, which slightly increases wall time.
-- **Deterministic planner is narrow.** It currently ships a preset for
-  Express + Mongoose CRUD apps. New framework presets are cheap to add
-  (~100 lines each), and the LLM path handles everything regardless.
-- **No persistent memory.** Each run starts fresh. Adding cross-run
-  memory is a small change (a JSON file holding past plans / past
-  failures) but is out of scope for this assignment.
-- **Single tool call per turn.** The model is told to emit one tool call
-  per response. This keeps the loop predictable and the transcripts
-  readable, at the cost of being slower than batched tool calls.
+| Decision | Reason |
+|----------|--------|
+| ReAct loop over hard-coded workflow | Generalises to new task types with no code changes |
+| `urllib` only, no SDK | Zero install cost; works on any Python 3.11+ env |
+| 2-second inter-request delay | Stays within free-tier RPM limits (Groq 30 RPM, Gemini 15 RPM) |
+| Fake-summary detection | Fixes smaller models that describe changes in text without calling tools |
+| Single tool call per turn | Predictable loop, readable transcripts; slower than batched calls |
+| Deterministic fallback | CI-friendly; no API key needed for smoke tests |
 
 ---
 
-## How to generalise to a new request
-
-The interview follow-up will give the agent a new product request. To run
-it:
+## Running the Agent on a New Request (Interview Follow-up)
 
 ```bash
-python run.py --repo-path ./workspace/target \
+python run.py --repo-path ./workspace/notes-app ^
               --request "<the new request>"
 ```
 
-The agent will re-explore the (now-modified) repo, decide what to change,
-edit, and verify — exactly the same workflow, with no code changes needed.
-New presets can be added to `deterministic.py` if you want the fallback
-planner to handle the request without an LLM.
-
----
-
-## Repository structure after this run
-
-```
-workspace/target/                  ← the modified notes app
-├── .agent_manifest.json           ← file-hash snapshot for diffing
-├── package.json                   (unchanged)
-├── server.js                      (unchanged)
-├── Readme.md                      (unchanged)
-├── config/database.config.js      (unchanged)
-└── app/
-    ├── models/note.model.js       (MODIFIED — added tags + category + text index)
-    ├── controllers/note.controller.js (MODIFIED — search, filters, pagination, facets)
-    └── routes/note.routes.js      (MODIFIED — added /notes/facets)
-```
-# ai-coding-agent
+The agent re-explores the (now-modified) repo, decides what to change, edits,
+and verifies — same workflow, no code changes needed.

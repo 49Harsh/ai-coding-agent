@@ -46,6 +46,29 @@ def _write_log(log_dir: Path, event: dict[str, Any]) -> None:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
 
+def _collect_current_run_events(log_dir: Path) -> list[dict[str, Any]]:
+    """Read all log events written since this process started (best-effort)."""
+    fname = log_dir / f"run-{dt.date.today().isoformat()}.jsonl"
+    if not fname.exists():
+        return []
+    events: list[dict[str, Any]] = []
+    try:
+        with fname.open("r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    events.append(json.loads(line.strip()))
+                except json.JSONDecodeError:
+                    pass
+    except OSError:
+        pass
+    # Return only events from the most recent "start" marker onward
+    last_start = 0
+    for i, e in enumerate(events):
+        if e.get("event") == "start":
+            last_start = i
+    return events[last_start:]
+
+
 # ----------------------------------------------------------------------
 # Transcript renderer
 # ----------------------------------------------------------------------
@@ -165,7 +188,35 @@ class CodingAgent:
             self.messages.append(assistant_msg)
 
             if not resp.tool_call:
-                # Final answer — no more tool calls.
+                # Check if LLM wrote a "Summary" without actually calling any write tools.
+                # This happens with weaker models that describe changes in text instead of calling tools.
+                _write_tools_called = any(
+                    e.get("event") == "tool_call" and e.get("name") in ("write_file", "edit_file")
+                    for e in _collect_current_run_events(log_dir)
+                )
+                content_lower = resp.content.lower()
+                _looks_like_fake_summary = (
+                    "summary" in content_lower
+                    and any(kw in content_lower for kw in ("modified", "created", "updated", "added", "changed"))
+                    and not _write_tools_called
+                    and step <= 4  # only inject reminder early on
+                )
+                if _looks_like_fake_summary:
+                    # Model claimed to have changed files without calling any tool — push back.
+                    _write_log(log_dir, {"event": "fake_summary_detected", "step": step})
+                    print(f"[agent] Model wrote Summary without calling write_file. Asking it to actually call the tool...")
+                    self.messages.append({
+                        "role": "user",
+                        "content": (
+                            "You wrote a Summary but you have NOT called write_file or edit_file yet. "
+                            "Your text response does NOT save files to disk. "
+                            "You MUST call write_file or edit_file now to actually create/modify the files. "
+                            "Please call the tool immediately."
+                        ),
+                    })
+                    continue  # go to next step — let LLM try again with the tool
+
+                # Genuine final answer.
                 self.transcript = render_transcript(self.messages, self.tool_outputs)
                 _write_log(log_dir, {"event": "complete", "step": step, "transcript_chars": len(self.transcript)})
                 return self._build_report(steps=step, mode="llm")
