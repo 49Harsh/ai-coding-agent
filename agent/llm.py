@@ -1,8 +1,7 @@
-"""LLM client.
+"""LLM client — Google Gemini.
 
-A minimal OpenAI-compatible chat completions client. Talks to anything that
-implements the standard /chat/completions endpoint: OpenAI, OpenRouter,
-Together, Ollama (/v1), vLLM, Azure (with a custom base URL), etc.
+Uses Gemini's OpenAI-compatible /chat/completions endpoint:
+  https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
 
 No external SDK dependency — uses urllib so the agent has zero install cost
 beyond the Python standard library.
@@ -11,6 +10,7 @@ beyond the Python standard library.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -62,7 +62,7 @@ class LLMClient:
         """
         if not self.available:
             raise LLMError(
-                "No LLM API key configured. Set OPENAI_API_KEY or run with "
+                "No Gemini API key configured. Set GEMINI_API_KEY or run with "
                 "--deterministic to use the built-in rule-based planner."
             )
 
@@ -94,7 +94,15 @@ class LLMClient:
                 with urllib.request.urlopen(req, timeout=120) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 return self._parse_response(data)
-            except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as e:
+            except urllib.error.HTTPError as e:
+                last_err = e
+                if e.code == 429:
+                    wait = 2 ** attempt  # 2s, 4s, 8s ...
+                    print(f"[llm] Rate limited (429). Waiting {wait}s before retry {attempt}/{self.config.max_llm_retries}...")
+                    time.sleep(wait)
+                elif attempt == self.config.max_llm_retries:
+                    break
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
                 last_err = e
                 if attempt == self.config.max_llm_retries:
                     break

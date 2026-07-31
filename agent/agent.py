@@ -143,6 +143,8 @@ class CodingAgent:
             except Exception as e:  # noqa: BLE001 — fall back to deterministic on hard failure
                 _write_log(log_dir, {"event": "llm_error", "step": step, "error": repr(e)})
                 if self.config.allow_deterministic_fallback:
+                    print(f"\n[agent] WARNING: LLM call failed: {e}")
+                    print("[agent] WARNING: Falling back to deterministic planner (no AI edits will be made).\n")
                     return self._run_deterministic(summary, "unknown", log_dir)
                 raise
 

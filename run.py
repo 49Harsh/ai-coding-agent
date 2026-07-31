@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""CLI entry point for the AI coding agent.
+"""CLI entry point for the AI coding agent (powered by Google Gemini).
 
 Usage
 -----
-    # With an OpenAI-compatible API
-    export OPENAI_API_KEY=sk-...
-    python run.py --repo-path ./target-repo \
+    # With Google Gemini API
+    export GEMINI_API_KEY=AQ...
+    python run.py --repo-path ./target-repo \\
                   --request "Improve the application so users can better organise and search their notes."
 
     # Without an API key — uses the deterministic planner
@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -54,7 +55,7 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Edit the original repo directly instead of a working copy.",
     )
-    p.add_argument("--model", default=None, help="Override the LLM model (e.g. gpt-4o, claude-3-5-sonnet via OpenRouter).")
+    p.add_argument("--model", default=None, help="Override the Gemini model (e.g. gemini-1.5-pro, gemini-2.0-flash).") 
     p.add_argument("--base-url", default=None, help="Override the LLM API base URL.")
     p.add_argument("--api-key", default=None, help="Override the LLM API key.")
     p.add_argument("--max-steps", type=int, default=25, help="Max agent steps before stopping.")
@@ -82,8 +83,18 @@ def main() -> int:
 
     if not args.in_place:
         if target.exists():
-            shutil.rmtree(target)
-        shutil.copytree(src, target)
+            # On Windows, .git objects are read-only; use onerror to force-delete.
+            import stat
+            def _force_remove(func, path, _exc):
+                os.chmod(path, stat.S_IWRITE)
+                func(path)
+            shutil.rmtree(target, onerror=_force_remove)
+        # Ignore workspace/logs/output to prevent infinite recursion
+        # when --repo-path points to the agent's own directory.
+        _ignore = shutil.ignore_patterns(
+            "workspace", "logs", "output", ".git", "__pycache__", "*.pyc", ".env"
+        )
+        shutil.copytree(src, target, ignore=_ignore)
 
     CodingAgent.snapshot_repo(target)
 

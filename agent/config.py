@@ -1,8 +1,7 @@
 """Configuration for the AI coding agent.
 
-The agent is LLM-agnostic. It uses an OpenAI-compatible Chat Completions API.
-Override the base URL to talk to OpenRouter, Together, Ollama (e.g. http://localhost:11434/v1),
-Azure OpenAI, vLLM, or any other compatible endpoint.
+The agent uses Google Gemini via its OpenAI-compatible Chat Completions API.
+Base URL: https://generativelanguage.googleapis.com/v1beta/openai/
 
 If no API key is set, the agent falls back to a deterministic, rule-based planner
 that still demonstrates the full exploration -> plan -> modify -> verify workflow.
@@ -17,10 +16,10 @@ from pathlib import Path
 
 @dataclass
 class AgentConfig:
-    # ----- LLM -----
-    api_key: str = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
-    base_url: str = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
-    model: str = field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
+    # ----- LLM (Google Gemini) -----
+    api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    base_url: str = field(default_factory=lambda: os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"))
+    model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.0-flash"))
     temperature: float = 0.0
     max_llm_retries: int = 3
 

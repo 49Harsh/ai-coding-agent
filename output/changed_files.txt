@@ -1,3 +1,0 @@
-app/controllers/note.controller.js
-app/models/note.model.js
-app/routes/note.routes.js
