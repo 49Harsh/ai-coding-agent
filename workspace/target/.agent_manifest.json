@@ -1,4 +1,11 @@
 {
-  "index.html": "dacefa76cb99df70a4c50ffd0d20cad24843bcad35bf0b00f8e4d806764d0f99",
-  "style.css": "5241bad607523dc481f78138688e1d702c69d775098d21323980a2cd4457ef67"
+  ".gitignore": "853bdb9e4c430bb46f05289d0d2c37d6b99128f78ab80d4fa929c50af733be90",
+  "app\\controllers\\note.controller.js": "7eb0ae33ddd0ca77071b6522b3ce5356bdb083a3ec55bd472114c082c8dbc4d9",
+  "app\\models\\note.model.js": "c2bb1347ab34b7fa049ce711cf1b0dcb42cc9bbfa2480acb0f9d73731427e7e4",
+  "app\\routes\\note.routes.js": "fbdcbdab4896aedebfbf6653764637ac09d61816c0db627de065b65aa204969a",
+  "config\\database.config.js": "506d14a7559434272f3865517e14e3c335bcc263caceb5505cdab1f0f633cce4",
+  "package-lock.json": "bc3052ccdccb305c4623b9aaf0fde4854c1eee052a0583e371441e0bd1e2307b",
+  "package.json": "8d60ad820902ee58a130c8f5abdfc5628a71254aabdc659152803ded5ff364c2",
+  "Readme.md": "4006be3c0bd42dead08a9abfe55b65af74e36d501d80a8f72a591f81c3f88bc6",
+  "server.js": "edef9dd738d7ac24312c3a84d92f0e052650caa7c4514219c419f2a495e3f672"
 }
